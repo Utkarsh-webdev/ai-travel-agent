@@ -52,7 +52,7 @@ def extract_text(content) -> str:
 # default ever breaks, check https://ai.google.dev/gemini-api/docs/models for the
 # current stable Flash model ID and override it below without touching code:
 #   GEMINI_MODEL=whatever-is-current-in-.env
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.6-flash')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 
 
 class AgentState(TypedDict):
