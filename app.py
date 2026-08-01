@@ -13,7 +13,7 @@ import uuid
 import streamlit as st
 from langchain_core.messages import HumanMessage
 
-from agents.agent import Agent
+from agents.agent import Agent, extract_text
 
 st.set_page_config(page_title="AI Travel Agent", page_icon="🎫", layout="centered")
 
@@ -362,7 +362,7 @@ def process_query(user_input):
         with st.spinner("Checking flights and hotels..."):
             result = st.session_state.agent.graph.invoke({'messages': messages}, config=config)
 
-        st.session_state.travel_info = result['messages'][-1].content
+        st.session_state.travel_info = extract_text(result['messages'][-1].content)
 
     except Exception as e:
         err_text = str(e)

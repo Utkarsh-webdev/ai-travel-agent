@@ -20,6 +20,31 @@ _ = load_dotenv()
 
 CURRENT_YEAR = datetime.datetime.now().year
 
+
+def extract_text(content) -> str:
+    """
+    Normalize a LangChain message's .content into plain text.
+
+    OpenAI's client always returns .content as a plain string. Gemini's client
+    can return it as a list of content blocks instead, e.g.
+    [{'type': 'text', 'text': '...'}] — which, left unhandled, gets displayed
+    or emailed as raw Python/JSON structure instead of readable text.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict):
+                if block.get('type') == 'text' and block.get('text'):
+                    parts.append(block['text'])
+                elif isinstance(block.get('text'), str):
+                    parts.append(block['text'])
+            elif isinstance(block, str):
+                parts.append(block)
+        return '\n'.join(parts) if parts else str(content)
+    return str(content)
+
 # Pro-tier Gemini models have no free-tier quota (see: RESOURCE_EXHAUSTED / limit: 0
 # errors). Google also retires specific model IDs on a rolling basis (e.g.
 # gemini-2.5-flash returned 404 NOT_FOUND for new users as of Aug 2026) — if this
@@ -157,12 +182,13 @@ class Agent:
     def email_sender(self, state: AgentState):
         print('Sending email')
         email_llm = ChatGoogleGenerativeAI(model=GEMINI_MODEL, temperature=0.1)  # Instantiate another LLM
-        email_message = [SystemMessage(content=EMAILS_SYSTEM_PROMPT), HumanMessage(content=state['messages'][-1].content)]
+        email_message = [SystemMessage(content=EMAILS_SYSTEM_PROMPT), HumanMessage(content=extract_text(state['messages'][-1].content))]
         email_response = email_llm.invoke(email_message)
-        print('Email content:', email_response.content)
+        email_html = extract_text(email_response.content)
+        print('Email content:', email_html)
 
         message = Mail(from_email=os.environ['FROM_EMAIL'], to_emails=os.environ['TO_EMAIL'], subject=os.environ['EMAIL_SUBJECT'],
-                       html_content=email_response.content)
+                       html_content=email_html)
         try:
             sg = SendGridAPIClient(os.environ.get('SENDGRID_API_KEY'))
             response = sg.send(message)
