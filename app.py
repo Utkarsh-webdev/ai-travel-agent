@@ -2,10 +2,11 @@
 """
 AI Travel Agent — Streamlit front end.
 
-Visual language: this is a search-and-approve tool for flights and hotels,
-so the design borrows from actual travel documents — boarding passes,
-luggage tags, departure boards — rather than generic dashboard chrome.
-Agent/graph logic is unchanged from upstream; only presentation is new.
+Visual language: this is a search-and-approve tool for flights, hotels, and
+trains, so the design borrows from actual travel documents — boarding
+passes, luggage tags, departure boards, multi-leg coupon booklets — rather
+than generic dashboard chrome. Agent/graph logic lives in agents/agent.py;
+this file is presentation only.
 """
 import os
 import uuid
@@ -154,6 +155,55 @@ def render_design_system():
             margin-top: -0.2rem;
         }
 
+        .coupon-caption {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 0.68rem;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--charcoal);
+            opacity: 0.55;
+            padding: 0.2rem 1.1rem 0.5rem 1.1rem;
+        }
+
+        /* Coupon tabs — three tear-off style tabs (Air / Stay / Rail), distinct
+           from the main brass CTA button. These live inside st.columns(), which
+           Streamlit renders as [data-testid="stHorizontalBlock"], so we scope to
+           that to avoid touching the main search button below them. */
+        [data-testid="stHorizontalBlock"] [data-testid="stButton"] button {
+            background: transparent;
+            color: var(--charcoal);
+            border: none;
+            border-bottom: 3px solid var(--paper-line);
+            border-radius: 0;
+            box-shadow: none;
+            font-family: 'IBM Plex Mono', monospace;
+            font-weight: 600;
+            font-size: 0.8rem;
+            letter-spacing: 0.04em;
+            padding: 0.5rem 0.3rem;
+            width: 100%;
+        }
+        [data-testid="stHorizontalBlock"] [data-testid="stButton"] button:hover {
+            transform: none;
+            box-shadow: none;
+            background: rgba(20,33,61,0.04);
+        }
+        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-of-type(1) [data-testid="stButton"] button:hover,
+        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-of-type(1) [data-testid="stButton"] button:focus-visible {
+            border-bottom-color: var(--brass);
+            color: var(--brass);
+        }
+        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-of-type(2) [data-testid="stButton"] button:hover,
+        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-of-type(2) [data-testid="stButton"] button:focus-visible {
+            border-bottom-color: var(--runway-teal);
+            color: var(--runway-teal);
+        }
+        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-of-type(3) [data-testid="stButton"] button:hover,
+        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-of-type(3) [data-testid="stButton"] button:focus-visible {
+            border-bottom-color: var(--stamp-coral);
+            color: var(--stamp-coral);
+        }
+
         .perforation {
             border: none;
             border-top: 2px dashed var(--paper-line);
@@ -235,6 +285,16 @@ def render_design_system():
             transform: rotate(-3deg);
             margin-bottom: 0.7rem;
         }
+        .mode-legend {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 0.7rem;
+            letter-spacing: 0.06em;
+            opacity: 0.6;
+            margin: -0.3rem 0 0.9rem 0;
+        }
+        .mode-legend .air { color: var(--brass); }
+        .mode-legend .stay { color: var(--runway-teal); }
+        .mode-legend .rail { color: var(--stamp-coral); }
 
         /* ---------------- Sidebar as a hanging luggage tag ---------------- */
         [data-testid="stSidebar"] {
@@ -302,9 +362,9 @@ def render_header():
     st.markdown(
         """
         <div class="gate-header">
-            <div class="gate-eyebrow">Flight + Hotel Search Agent</div>
-            <h1 class="gate-title">✈ AI Travel Agent</h1>
-            <div class="gate-sub">Describe the trip. It searches live flights and hotels, then hands you the itinerary to review before anything's emailed.</div>
+            <div class="gate-eyebrow">Flights · Hotels · Trains — one search</div>
+            <h1 class="gate-title">🧳 AI Travel Agent</h1>
+            <div class="gate-sub">Describe the trip. It checks flights, hotels, and trains, then hands you the itinerary to review before anything's emailed.</div>
             <hr class="gate-rule" />
         </div>
         """,
@@ -316,34 +376,62 @@ def render_sidebar():
     with st.sidebar:
         st.markdown('<div class="tag-wrap">', unsafe_allow_html=True)
         st.image('images/ai-travel.png')
-        st.markdown('<div class="tag-caption">Gate Agent · LangGraph</div>', unsafe_allow_html=True)
+        st.markdown('<div class="tag-caption">Gate Agent · Air / Rail / Stay</div>', unsafe_allow_html=True)
         st.markdown('</div>', unsafe_allow_html=True)
         st.markdown(
             """
             <div style="margin-top:1.2rem; font-size:0.85rem; line-height:1.5; opacity:0.85;">
-            Every search runs through three steps: look up flights and hotels,
-            draft the itinerary, then pause for your approval before sending
-            anything by email.
+            Every search runs through three steps: look up flights, hotels,
+            and trains, draft the itinerary, then pause for your approval
+            before sending anything by email.
+            </div>
+            <div style="margin-top:1rem; font-size:0.78rem; line-height:1.5; opacity:0.65;">
+            Train results come from general web search, not a live fares
+            database like flights and hotels — treat prices/times there as
+            pointers to confirm, not confirmed fares.
             </div>
             """,
             unsafe_allow_html=True,
         )
 
 
+EXAMPLE_QUERIES = {
+    'air': "I want to fly from Madrid to Amsterdam, October 1–7. Find flights and 4-star hotels.",
+    'stay': "Find me 4-star hotels in Lisbon for a week starting November 3, near the city center.",
+    'rail': "I'm going from Madrid to Barcelona on October 15. Are there good train options instead of flying?",
+}
+
+
 def render_query_card():
     st.markdown('<div class="section-eyebrow">Trip details</div>', unsafe_allow_html=True)
     with st.container(border=True):
-        st.markdown('<div class="ticket-no">TICKET · AI-TRAVEL-AGENT</div>', unsafe_allow_html=True)
+        st.markdown('<div class="ticket-no">BOOKLET · AIR + RAIL + STAY</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="coupon-caption">Tap a coupon for an example, or just type your own trip below</div>',
+            unsafe_allow_html=True,
+        )
+
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            if st.button("✈ AIR", use_container_width=True, key='coupon_air'):
+                st.session_state.query = EXAMPLE_QUERIES['air']
+        with col2:
+            if st.button("🏨 STAY", use_container_width=True, key='coupon_stay'):
+                st.session_state.query = EXAMPLE_QUERIES['stay']
+        with col3:
+            if st.button("🚆 RAIL", use_container_width=True, key='coupon_rail'):
+                st.session_state.query = EXAMPLE_QUERIES['rail']
+
         st.markdown('<hr class="perforation" />', unsafe_allow_html=True)
         user_input = st.text_area(
             "Where are you headed?",
-            height=160,
+            height=150,
             key='query',
-            placeholder="e.g. I want to travel to Amsterdam from Madrid, October 1–7. Find flights and 4-star hotels.",
+            placeholder="e.g. I want to travel to Amsterdam from Madrid, October 1–7. Find flights, 4-star hotels, or a train instead.",
             label_visibility="collapsed",
         )
         st.markdown('<hr class="perforation" />', unsafe_allow_html=True)
-        search_clicked = st.button("Search flights & hotels ▸", use_container_width=True)
+        search_clicked = st.button("Search flights, hotels & trains ▸", use_container_width=True)
     return user_input, search_clicked
 
 
@@ -359,7 +447,7 @@ def process_query(user_input):
         messages = [HumanMessage(content=user_input)]
         config = {'configurable': {'thread_id': thread_id}}
 
-        with st.spinner("Checking flights and hotels..."):
+        with st.spinner("Checking flights, hotels, and trains..."):
             result = st.session_state.agent.graph.invoke({'messages': messages}, config=config)
 
         st.session_state.travel_info = extract_text(result['messages'][-1].content)
@@ -386,6 +474,12 @@ def render_results():
     st.markdown('<div class="section-eyebrow">Your itinerary</div>', unsafe_allow_html=True)
     st.markdown('<div class="itinerary-panel">', unsafe_allow_html=True)
     st.markdown('<span class="stamp">Ready for review</span>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="mode-legend"><span class="air">✈ AIR</span> &nbsp;·&nbsp; '
+        '<span class="stay">🏨 STAY</span> &nbsp;·&nbsp; <span class="rail">🚆 RAIL</span> '
+        '&nbsp;— whichever apply to your trip, below</div>',
+        unsafe_allow_html=True,
+    )
     st.write(st.session_state.travel_info)
     st.markdown('</div>', unsafe_allow_html=True)
 

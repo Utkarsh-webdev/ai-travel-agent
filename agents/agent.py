@@ -15,6 +15,7 @@ from sendgrid.helpers.mail import Mail
 
 from agents.tools.flights_finder import flights_finder
 from agents.tools.hotels_finder import hotels_finder
+from agents.tools.trains_finder import trains_finder
 
 _ = load_dotenv()
 
@@ -69,9 +70,19 @@ TOOLS_SYSTEM_PROMPT = f"""You are a smart travel agency. Use the tools to look u
     for example for hotels-
     Rate: $581 per night
     Total: $3,488
+
+    Use trains_finder when the user asks about train travel, or when a train could be a
+    reasonable alternative to flying for the route (e.g. short/medium distances within the
+    same region or country). IMPORTANT: trains_finder returns general web search results
+    (titles, links, snippets from real booking sites), not a structured fares database like
+    flights_finder or hotels_finder. Never state a specific train price or exact departure
+    time as fact unless it is explicitly present in a result snippet. Instead, summarize what
+    each linked source appears to offer and tell the user to confirm exact price/time on the
+    linked site. Be clear about this distinction in your output — do not present train
+    information with the same certainty as flight/hotel data.
     """
 
-TOOLS = [flights_finder, hotels_finder]
+TOOLS = [flights_finder, hotels_finder, trains_finder]
 
 EMAILS_SYSTEM_PROMPT = """Your task is to convert structured markdown-like text into a valid HTML email body.
 
@@ -142,6 +153,18 @@ Expected Output:
             <a href="http://www.nobleden.com/">Visit Website</a>
         </li>
         <!-- More hotel entries here -->
+    </ol>
+
+    <h2>Train Options (unconfirmed — verify on linked site)</h2>
+    <p style="font-size: 13px; color: #666;">Train details come from general search results, not a live fares database. Confirm exact price and departure time before booking.</p>
+    <ol>
+        <li>
+            <strong>Renfe AVE</strong><br>
+            <strong>Route:</strong> Madrid Atocha → Barcelona Sants (per source snippet)<br>
+            <strong>Source:</strong> renfe.com<br>
+            <a href="https://www.renfe.com">Check current times & price on Renfe</a>
+        </li>
+        <!-- More train entries here, omit this section entirely if no train results were found -->
     </ol>
 </body>
 </html>
